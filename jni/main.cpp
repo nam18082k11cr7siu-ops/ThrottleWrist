@@ -13,9 +13,12 @@ MYMOD(net.throttlewrist.mod, Throttle Wrist, 1.0, ThrottleWrist)
 #define BONE_R_FINGER 25
 
 static const char* kDir[] = {
+    "/storage/emulated/0/Android/data/com.rockstargames.gtasa/configs/",
     "/storage/emulated/0/Android/data/com.rockstargames.gtasa/files/",
+    "/sdcard/Android/data/com.rockstargames.gtasa/configs/",
     "/sdcard/Android/data/com.rockstargames.gtasa/files/",
 };
+static const char* kName[] = { "ThrottleWrist.ini", "throttle_wrist.txt" };
 
 static TWConfig g_cfg;
 static TWBlend  g_blend;
@@ -78,25 +81,41 @@ static void Hook_UpdateAnimations(RpClump* clump, float timeStep, bool onScreen)
 
 ON_MOD_LOAD()
 {
+    // 1) pick a place where we can write the log
     for(const char* dir : kDir)
     {
-        char p[200];
-        snprintf(p, sizeof(p), "%sthrottle_wrist.txt", dir);
-        if(TWLoadConfig(g_cfg, p))
-        {
-            snprintf(g_logPath, sizeof(g_logPath), "%sthrottle_wrist.log", dir);
-            break;
-        }
+        char p[220];
+        snprintf(p, sizeof(p), "%sthrottle_wrist.log", dir);
+        FILE* t = fopen(p, "a");
+        if(t) { fclose(t); snprintf(g_logPath, sizeof(g_logPath), "%s", p); break; }
     }
-    if(!g_logPath[0]) snprintf(g_logPath, sizeof(g_logPath), "%sthrottle_wrist.log", kDir[0]);
 
+    // 2) find the first config file that exists
+    char found[220] = "";
+    for(const char* dir : kDir)
+    {
+        for(const char* name : kName)
+        {
+            if(found[0]) break;
+            char p[220];
+            snprintf(p, sizeof(p), "%s%s", dir, name);
+            if(TWLoadConfig(g_cfg, p)) snprintf(found, sizeof(found), "%s", p);
+        }
+        if(found[0]) break;
+    }
+    char msg[360];
+    if(found[0]) snprintf(msg, sizeof(msg), "config loaded: %s", found);
+    else snprintf(msg, sizeof(msg), "no config file found, using defaults");
+    Log(msg);
+
+    // 3) hook the animation update
     void* addr = GetMainLibrarySymbol("_Z32RpAnimBlendClumpUpdateAnimationsP7RpClumpfb");
     void* trampoline = NULL;
     if(addr && aml->Hook(addr, (void*)Hook_UpdateAnimations, &trampoline) && trampoline)
     {
         g_origUpdateAnims = (void(*)(RpClump*, float, bool))trampoline;
-        char msg[96];
-        snprintf(msg, sizeof(msg), "hook installed (angle=%.1f mode=%d finger_hold=%d)", g_cfg.angle, g_cfg.mode, g_cfg.fingerHold);
+        snprintf(msg, sizeof(msg), "hook installed (angle=%.1f mode=%d finger_hold=%d rise=%.2f fall=%.2f)",
+                 g_cfg.angle, g_cfg.mode, g_cfg.fingerHold, g_cfg.rise, g_cfg.fall);
         Log(msg);
     }
     else Log("FAILED to hook RpAnimBlendClumpUpdateAnimations");
