@@ -1,0 +1,22 @@
+name: Build ThrottleWrist
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch AML and aml-psdk headers
+        run: |
+          git clone --depth 1 https://github.com/RusJJ/AndroidModLoader aml
+          git clone --depth 1 https://github.com/AndroidModLoader/aml-psdk psdk
+          cp -r aml/mod jni/mod
+          cp -r psdk/aml-psdk jni/aml-psdk
+      - name: Build (armeabi-v7a)
+        run: |
+          $ANDROID_NDK_LATEST_HOME/ndk-build NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=jni/Android.mk NDK_APPLICATION_MK=jni/Application.mk -j4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ThrottleWrist
+          path: libs/armeabi-v7a/libThrottleWrist.so
