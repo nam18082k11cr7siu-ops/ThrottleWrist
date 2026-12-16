@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 
 struct TWQuat { float x, y, z, w; };
 
@@ -39,22 +40,34 @@ struct TWConfig
     int   enabled    = 1;
 };
 
+inline bool TWKeyIs(const char* a, const char* b)   // case-insensitive compare
+{
+    for(; *a && *b; ++a, ++b) if(tolower((unsigned char)*a) != tolower((unsigned char)*b)) return false;
+    return *a == *b;
+}
+
+// Reads simple "key=value" lines. Works for .ini ([sections] and ;/# comments are ignored) and plain .txt.
 inline bool TWLoadConfig(TWConfig& c, const char* path)
 {
     FILE* f = fopen(path, "r");
     if(!f) return false;
-    char line[128];
+    char line[160];
     while(fgets(line, sizeof(line), f))
     {
-        char* eq = strchr(line, '=');
-        if(!eq || line[0] == '#') continue;
-        *eq = 0; const char* k = line; float v = (float)atof(eq + 1);
-        if(!strcmp(k, "angle")) c.angle = v;
-        else if(!strcmp(k, "mode")) c.mode = (int)v;
-        else if(!strcmp(k, "finger_hold")) c.fingerHold = (int)v;
-        else if(!strcmp(k, "rise")) c.rise = v > 0.01f ? v : 0.01f;
-        else if(!strcmp(k, "fall")) c.fall = v > 0.01f ? v : 0.01f;
-        else if(!strcmp(k, "enabled")) c.enabled = (int)v;
+        char* s = line;
+        while(*s == ' ' || *s == '\t') ++s;
+        if(*s == 0 || *s == '#' || *s == ';' || *s == '[' || *s == '\n' || *s == '\r') continue;
+        char* eq = strchr(s, '=');
+        if(!eq) continue;
+        *eq = 0;
+        for(char* e = eq - 1; e >= s && (*e == ' ' || *e == '\t'); --e) *e = 0;
+        float v = (float)atof(eq + 1);
+        if(TWKeyIs(s, "angle")) c.angle = v;
+        else if(TWKeyIs(s, "mode")) c.mode = (int)v;
+        else if(TWKeyIs(s, "finger_hold")) c.fingerHold = (int)v;
+        else if(TWKeyIs(s, "rise")) c.rise = v > 0.01f ? v : 0.01f;
+        else if(TWKeyIs(s, "fall")) c.fall = v > 0.01f ? v : 0.01f;
+        else if(TWKeyIs(s, "enabled")) c.enabled = (int)v;
     }
     fclose(f);
     return true;
